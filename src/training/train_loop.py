@@ -1,120 +1,156 @@
 import torch
-import torch.nn as nn
 from tqdm import tqdm
-from pathlib import Path
-import json
-import sys
-import pandas as pd
+import os
 
-# Add project root to import local modules
-sys.path.append("C:/Users/user/NeuroSegNet/") #-----> On Runpod/Linux, you’ll want to replace that with something portable like.
-#sys.path.append(str(Path(__file__).resolve().parents[2])) ----> Windows-specific.
-
-from src.training.loss import DiceFocalLoss
+from src.training.loss import TverskyLoss, BoundaryLoss, DiceBCELoss
 from src.training.validation import evaluate
 
-def train(model, train_loader, val_loader, optimizer, scheduler, config, device):
-    torch.manual_seed(config["seed"])
-    model = model.to(device)
 
-    # Optimizer setup
-    opt_cfg = config["optimizer"]
-    opt_type = opt_cfg.get("type", "AdamW").lower()
-    
-    if opt_type == "adamw":
-        optimizer = torch.optim.AdamW(model.parameters(), lr=opt_cfg["lr"], weight_decay=opt_cfg["weight_decay"])
-    elif opt_type == "rmsprop":
-        optimizer = torch.optim.RMSprop(model.parameters(), lr=opt_cfg["lr"], weight_decay=opt_cfg["weight_decay"])
+def compute_loss(outputs, labels, tversky, boundary):
+    # Deep supervision handling
+    if isinstance(outputs, (list, tuple)):
+
+        seg_loss = (
+            tversky(outputs[0], labels)
+            + 0.5 * tversky(outputs[1], labels)
+            + 0.25 * tversky(outputs[2], labels)
+        )
+
+        bound_loss = boundary(outputs[0], labels)
+
     else:
-        raise ValueError(f"Unsupported optimizer: {opt_type}")
+        seg_loss = tversky(outputs, labels)
+        bound_loss = boundary(outputs, labels)
 
-    # Scheduler setup 
-    sch_cfg = config["scheduler"]
-    scheduler = torch.optim.lr_scheduler.ReduceLROnPlateau(
-        optimizer,
-        mode=sch_cfg.get("mode", "min"),
-        factor=sch_cfg.get("factor", 0.5),
-        patience=sch_cfg.get("patience", 3),
-        min_lr=sch_cfg.get("min_lr", 1e-6),
-        verbose=True
-    )
+    return seg_loss + 0.1 * bound_loss
 
-    # Loss Function 
-    loss_cfg = config.get("loss", {})
-    loss_fn = DiceFocalLoss(
-        alpha=loss_cfg.get("focal_alpha", 0.8),
-        gamma=loss_cfg.get("focal_gamma", 2.0),
-        smooth=loss_cfg.get("smooth_labels", 1e-5),
-        dice_weight=loss_cfg.get("lambda_dice", 1.0),
-        focal_weight=loss_cfg.get("lambda_focal", 1.0),
-        use_soft_labels=config.get("use_soft_labels", True),
-    )
 
-    # Checkpointing 
-    checkpoint_path = Path(config.get("checkpoint_path", "best_model.pth"))
-    best_loss_file = checkpoint_path.with_suffix(".val_loss.json")
-    metrics_log_file = checkpoint_path.with_suffix(".metrics.csv")
+def train(
+    model,
+    train_loader,
+    val_loader,
+    optimizer,
+    scheduler,
+    config,
+    device,
+):
+    epochs = config["epochs"]
+    checkpoint_path = config["checkpoint_path"]
+    last_ckpt_path = config.get("last_checkpoint_path", None)
+
+    tversky = DiceBCELoss()
+    boundary = BoundaryLoss()
+
     best_val_loss = float("inf")
-    all_metrics = []
+    start_epoch = 0
 
-    if checkpoint_path.exists() and best_loss_file.exists():
-        model.load_state_dict(torch.load(str(checkpoint_path), map_location=device))
-        with open(best_loss_file, "r") as f:
-            best_val_loss = float(json.load(f)["best_val_loss"])
-        print(f"Resumed from: {checkpoint_path}")
-        print(f"Starting from previous best validation loss: {best_val_loss:.4f}")
+    # RESUME LOGIC (FIXED)
+    if last_ckpt_path and os.path.exists(last_ckpt_path):
+        print("Resuming from last checkpoint...")
+        ckpt = torch.load(last_ckpt_path, map_location=device)
+
+        model.load_state_dict(ckpt["model_state_dict"])
+        optimizer.load_state_dict(ckpt["optimizer_state_dict"])
+
+        start_epoch = ckpt.get("epoch", 0)
+        # FIX: load true global best, not the last epoch's loss
+        best_val_loss = ckpt.get("best_val_loss", float("inf"))
+
+        print(f"Resuming training from epoch {start_epoch + 1}")
+        #print(f"Restored best_val_loss: {best_val_loss:.4f}")
+
+    elif os.path.exists(checkpoint_path):
+        print("Resuming from best checkpoint...")
+        ckpt = torch.load(checkpoint_path, map_location=device)
+
+        if isinstance(ckpt, dict) and "model_state_dict" in ckpt:
+            model.load_state_dict(ckpt["model_state_dict"])
+            # FIX: also restore best_val_loss from the best checkpoint if resuming from it
+            best_val_loss = ckpt.get("best_val_loss", ckpt.get("loss", float("inf")))
+            print(f"Restored best_val_loss from best checkpoint: {best_val_loss:.4f}")
+
     else:
-        print("Training from scratch.")
+        print("No previous checkpoint found. Starting fresh.")
 
-    patience = config["early_stopping"]["patience"]
-    monitor_metric = config["early_stopping"]["monitor"]
-    patience_counter = 0
+    print("STARTING TRAINING")
+    print("=" * 60)
 
-    for epoch in range(config["epochs"]):
+    # TRAIN LOOP
+    for epoch in range(start_epoch, epochs):
+
         model.train()
-        loop = tqdm(train_loader, desc=f"Epoch [{epoch+1}/{config['epochs']}]")
+        running_loss = 0.0
 
-        for batch in loop:
-            inputs = batch["image"].to(device)
+        progress_bar = tqdm(train_loader, desc=f"Epoch {epoch+1}")
+
+        for batch in progress_bar:
+
+            images = batch["image"].to(device)
             labels = batch["label"].to(device)
 
             optimizer.zero_grad()
-            outputs = model(inputs)
-            loss = loss_fn(outputs, labels)
 
-            if torch.isnan(loss):
-                print("Skipping NaN loss batch")
-                continue  # Skip the batch
+            outputs = model(images)
+
+            loss = compute_loss(outputs, labels, tversky, boundary)
 
             loss.backward()
+
+            torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
+
             optimizer.step()
-            loop.set_postfix(loss=float(loss.detach()))
 
-        # Validation
-        metrics = evaluate(model, val_loader, loss_fn, device)
+            running_loss += loss.item()
+
+            progress_bar.set_postfix(loss=loss.item())
+
+        train_loss = running_loss / len(train_loader)
+
+        # VALIDATION (FIXED CONFIG)
+        metrics = evaluate(
+            model=model,
+            val_loader=val_loader,
+            loss_fn=tversky,
+            device=device,
+            config={"patch_size": config["patch_size"]}
+        )
+
         val_loss = metrics["val_loss"]
-        print(f"Validation Loss: {val_loss:.4f}")
-        print(f"Metrics: {json.dumps(metrics, indent=2)}")
+        val_dice = metrics["dice"]
 
-        metrics["epoch"] = epoch + 1
-        all_metrics.append(metrics)
+        # SCHEDULER
+        if scheduler is not None:
+            scheduler.step(val_loss)
 
+        # SAVE BEST MODEL
         if val_loss < best_val_loss:
-            print(f"{monitor_metric} improved. Saving best model.")
             best_val_loss = val_loss
-            torch.save(model.state_dict(), str(checkpoint_path))
-            with open(best_loss_file, "w") as f:
-                json.dump({"best_val_loss": best_val_loss}, f)
-            patience_counter = 0
-        else:
-            patience_counter += 1
-            print(f"No improvement. Patience: {patience_counter}/{patience}")
 
-        scheduler.step(val_loss)
+            torch.save({
+                "epoch": epoch + 1,
+                "model_state_dict": model.state_dict(),
+                "optimizer_state_dict": optimizer.state_dict(),
+                "loss": val_loss,
+                "best_val_loss": best_val_loss,   # FIX: persist global best
+            }, checkpoint_path)
 
-        if patience_counter >= patience:
-            print("Early stopping triggered.")
-            break
+            print(f"Best model updated at epoch {epoch+1} (Val Loss: {val_loss:.4f})")
 
-    pd.DataFrame(all_metrics).to_csv(metrics_log_file, index=False)
-    print(f"Saved training metrics to {metrics_log_file}")
+        # SAVE LAST CHECKPOINT (CRASH SAFE)
+        if last_ckpt_path:
+            torch.save({
+                "epoch": epoch + 1,
+                "model_state_dict": model.state_dict(),
+                "optimizer_state_dict": optimizer.state_dict(),
+                "loss": val_loss,                 # last epoch loss (informational)
+                "best_val_loss": best_val_loss,   # FIX: persist global best
+            }, last_ckpt_path)
+
+        # LOGGING
+        print(
+            f"Epoch {epoch+1}/{epochs} | "
+            f"Train Loss: {train_loss:.4f} | "
+            f"Val Loss: {val_loss:.4f} | "
+            f"Val Dice: {val_dice:.4f} | "
+            f"LR: {optimizer.param_groups[0]['lr']:.6f}"
+        )

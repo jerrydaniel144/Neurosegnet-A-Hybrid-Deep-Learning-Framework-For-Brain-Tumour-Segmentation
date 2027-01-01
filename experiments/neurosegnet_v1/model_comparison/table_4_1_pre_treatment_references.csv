@@ -1,0 +1,5 @@
+Method,Dataset/Split,Task,ET,TC,WT,Mean,Source,Reference
+"Swin UNETR (Sheikh et al., 2026)","BraTS-GLI 2025, 20% holdout","Pre-treatment, ET/TC/WT",0.905,0.926,0.929,0.92,Published (Springer),https://doi.org/10.1007/978-3-032-16365-3_6
+"nnU-Netv2 baseline (Qu et al., 2026)","BraTS-GLI 2025, internal holdout","Pre-treatment, ET/TC/WT",0.844,0.894,0.893,0.877,Published (arXiv),https://arxiv.org/abs/2610.01060
+"Custom-loss nnU-Netv2 (Qu et al., 2026)","BraTS-GLI 2025, internal holdout","Pre-treatment, ET/TC/WT",0.843,0.883,0.887,0.871,Published (arXiv),https://arxiv.org/abs/2610.01060
+NeuroSegNet (Ours),"BraTS-GLI 2025, 997/249 stacked split","Pre-treatment, binary tumour segmentation",,,,0.919,"This work (Epoch 66, full-volume sliding-window inference)",This research

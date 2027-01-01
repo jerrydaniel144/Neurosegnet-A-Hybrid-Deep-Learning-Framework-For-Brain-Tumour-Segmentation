@@ -1,0 +1,48 @@
+{
+  "neurosegnet": {
+    "model": "NeuroSegNet (Ours)",
+    "dice": 0.9189888459066979,
+    "dice_std": 0.08777783757445237,
+    "hd95": 8.128209108808433,
+    "hd95_std": 15.384800581454506,
+    "precision": 0.9246157171454682,
+    "recall": 0.9248193636794502,
+    "specificity": 0.9981709378522503,
+    "f1": 0.9189888459067854,
+    "accuracy": 0.9960195934941182,
+    "val_loss": 0.10474481096259322
+  },
+  "hd95_unit": "mm (1mm isotropic; Spacingd(1,1,1) applied in preprocessing)",
+  "threshold": 0.45,
+  "modalities": [
+    "t1n",
+    "t1c",
+    "t2w",
+    "t2f"
+  ],
+  "checkpoint_epoch": 66,
+  "checkpoint_best_val_loss": 0.10474481096259322,
+  "n_val_cases": 249,
+  "literature": {
+    "Swin_UNETR_Sheikh_2026_pre": {
+      "ET": 0.905,
+      "TC": 0.926,
+      "WT": 0.929,
+      "mean": 0.92
+    },
+    "nnUNetv2_Qu_2026_pre_baseline": {
+      "mean": 0.877
+    },
+    "nnUNetv2_Qu_2026_pre_custom": {
+      "mean": 0.871
+    },
+    "OnTheFly_Jain_2025_combined": {
+      "WT": 0.88
+    },
+    "MIST_Pocket_Celaya_2025_combined": {
+      "WT": 0.9219,
+      "HD95_global_mm": 5.93,
+      "HD95_lesion_mm": 23.19
+    }
+  }
+}

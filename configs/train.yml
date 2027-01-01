@@ -1,20 +1,20 @@
 seed: 42
-epochs: 100              
-batch_size: 4
+epochs: 70              
+batch_size: 1
 num_workers: 4
 
 device: cuda:0        
 
 optimizer:
   type: AdamW         
-  lr: 0.0003
+  lr: 0.0001
   weight_decay: 0.01
 
 scheduler:
   type: ReduceLROnPlateau
   mode: min
-  factor: 0.5
-  patience: 3
+  factor: 0.7
+  patience: 4
   min_lr: !!float 1e-6
 
 loss:
@@ -23,8 +23,8 @@ loss:
   lambda_focal: 1.0
   focal_alpha: 0.8
   focal_gamma: 2.0
-  smooth_labels: 0.9      # soft labeling helps generalization
-  use_soft_labels: true   # important for stable loss behavior
+  smooth_labels: 0.9      
+  use_soft_labels: true   
 
 early_stopping:
   patience: 15

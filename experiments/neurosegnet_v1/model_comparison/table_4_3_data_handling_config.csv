@@ -1,0 +1,6 @@
+Model,Input,Preprocessing,Patch,Loss,Budget,Post-processing
+Swin UNETR (Sheikh et al.),Multimodal MRI (pre/post-treatment separated),Challenge pipeline,128^3,Standard UNETR loss,20% holdout,As reported in paper
+nnU-Netv2 (Qu et al.),Multimodal MRI,nnU-Net planner,Auto-configured,Dice + CE; lesion-aware and boundary-weighted custom configuration,Internal holdout,Treatment-status-guided inference
+On-the-Fly DA (Jain et al.),Multimodal MRI,nnU-Net with GliGAN-based synthetic tumour insertion,Auto-configured,nnU-Net default,Ensemble of three nnU-Net models,Ensemble-based prediction
+MIST / Pocket nnU-Net (Celaya et al.),Multimodal MRI,nnU-Net / MIST pipeline,Pocket configuration,Dice + Cross-Entropy,"10,000 epochs per fold; 5-fold training",Final submission configuration should be described according to the paper
+NeuroSegNet (Ours),"4 MRI modalities (t1n, t1c, t2w, t2f)","Stacked 5-channel data converted to 4 MRI channels and binary label; NormalizeIntensity; Spacingd(1,1,1); CropForeground",96^3 training patches; full-volume sliding-window inference (overlap 0.5),Tversky (deep supervision) + 0.1 x Boundary,70 epochs; 997 training samples,"None (raw sliding-window prediction, threshold 0.45)"

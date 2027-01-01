@@ -1,0 +1,4 @@
+Method,Rank,WT Global Dice,HD95,Notes,Source,Reference
+"On-the-Fly DA (Jain et al., 2025)",1st (Lighthouse Task 1),0.88,,"Reported lesion-wise Dice: ET 0.790, TC 0.790, RC 0.872, SNFH 0.825, NETC 0.749. Lesion-wise metrics are distinct from WT global Dice.",Published (arXiv; Springer proceedings),https://arxiv.org/abs/2509.24973
+"MIST / Pocket nnU-Net (Celaya et al., 2025)",3rd,,,Third-place challenge entry. Exact WT global Dice and HD95 values should be entered only after confirming the evaluation table and metric definitions in the paper.,Published (arXiv; Springer proceedings),https://arxiv.org/abs/2507.19626
+NeuroSegNet (Ours),N/A (binary segmentation task),0.919,8.13,"Binary pre-treatment tumour segmentation. HD95 reported in mm (1mm isotropic; Spacingd(1,1,1) applied in preprocessing). Not directly equivalent to multi-region challenge metrics.",This work,This research
